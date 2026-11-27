@@ -575,39 +575,29 @@ function brickPixel(gx: number, gy: number): RGB {
   return [c[0] * f, c[1] * f, c[2] * f];
 }
 
-/** Шлифованная сталь: вертикальные штрихи, мягкие горизонтальные полосы блеска, яркий блик.
- *  Плита — во весь блок 2×2 клетки (как у камня), если весь блок стальной. */
-function polishedSteelPixel(gx: number, gy: number, lx0: number, ly0: number, size: number, plate: number): RGB {
-  const lx = lx0, ly = ly0;
-  // вертикальные штрихи шлифовки: тонкие тёмные и светлые царапины разной длины
-  const col = Math.floor(gx / 1.5);
-  const streak = (hash(col, 0, 31) - 0.5) * 26 + (hash(col, Math.floor(gy / 9), 32) - 0.5) * 18
-    + fbm(gx / 1.3, gy / 40, 2) * 14;
-  // горизонтальные мягкие полосы отражения + одна резкая яркая полоса блика
-  const ph = hash(plate, 1, 33) * 6.28;
-  const v0 = ly / size;
-  let v = 150 + 38 * Math.sin(v0 * Math.PI * 2.2 + ph) + 18 * Math.sin(v0 * Math.PI * 5.3 + ph * 1.7);
-  const flareY = 0.15 + hash(plate, 2, 34) * 0.7, flareW = 0.018 + hash(plate, 3, 35) * 0.02;
-  const fd = Math.abs(v0 - flareY - (lx / size - 0.5) * 0.06);
-  v += Math.max(0, 1 - fd / flareW) * 85 * (0.55 + 0.45 * Math.sin(lx / size * Math.PI));
-  v += streak;
-  let c: RGB = [v * 0.97, v * 0.985, v * 1.02];
-  // шов и фаска плиты, толстый торец снизу
+/** Шлифованная сталь — один и тот же рисунок на каждом блоке (зависит только от положения внутри плиты):
+ *  вертикальные штрихи, резкий блик вверху, светлая полоса посередине, тёмная зона и вторая полоса ниже. */
+function polishedSteelPixel(_gx: number, _gy: number, lx: number, ly: number, size: number, _plate: number): RGB {
+  const u = lx / size, v = ly / size;
+  const gauss = (x: number, m: number, w: number) => Math.exp(-((x - m) ** 2) / (2 * w * w));
+  // горизонтальные полосы отражения (фиксированная композиция)
+  let L = 146
+    + 42 * gauss(v, 0.47, 0.085)              // широкая светлая полоса посередине
+    - 26 * gauss(v, 0.64, 0.06)               // тёмная зона ниже
+    + 34 * gauss(v, 0.73, 0.03) * (0.35 + 0.65 * u) // вторая светлая полоса, ярче справа
+    - 24 * smooth(0.8, 1, v)                  // затемнение к низу
+    + 26 * gauss(v, 0.17, 0.05)               // ореол верхнего блика
+    + 95 * gauss(v, 0.165, 0.012) * (1 - 0.7 * u); // резкий блик, ярче слева
+  // вертикальные штрихи шлифовки: в координатах плиты, поэтому одинаковые на всех блоках
+  const c64 = Math.floor(u * 64 * 1.4);
+  L += (hash(c64, 0, 31) - 0.5) * 24 + (hash(c64, Math.floor(v * 7), 32) - 0.5) * 14;
+  let c: RGB = [L * 0.97, L * 0.985, L * 1.02];
+  // шов, фаска к свету и толстый торец снизу
   const e = Math.min(lx, ly, size - 1 - lx, size - 1 - ly);
   if (e < 1) return [28, 30, 34];
   if (size - 1 - ly < 7) c = scale3(c, 0.42 + (size - 1 - ly) * 0.04);
   else if (size - 1 - lx < 3) c = scale3(c, 0.66);
-  else if (ly < 3 || lx < 3) c = scale3(c, 1.25);
-  // небольшие заклёпки по углам
-  for (const [rx, ry] of [[6, 6], [size - 7, 6], [6, size - 13], [size - 7, size - 13]]) {
-    const dx = lx - rx, dy = ly - ry, dd = Math.hypot(dx, dy);
-    if (dd < 2) {
-      const nz = Math.sqrt(1 - (dd / 2) ** 2);
-      const k = clamp((-dx - dy) / 2 * 0.5 + nz * 0.6);
-      const sp = Math.pow(k, 10) * 150;
-      c = [80 + k * 140 + sp, 84 + k * 142 + sp, 92 + k * 146 + sp];
-    }
-  }
+  else if (ly < 3 || lx < 3) c = scale3(c, 1.22);
   return c;
 }
 
