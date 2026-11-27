@@ -1,7 +1,7 @@
 # Render Blueprint: один веб-сервис Node.js (HTTP + WebSocket на одном порту).
 services:
   - type: web
-    name: tank-clash
+    name: bc-2027
     runtime: node
     plan: free
     buildCommand: npm ci && npm run build

@@ -357,7 +357,7 @@ export class Terrain {
         if (t === Tile.Brick) {
           [r, gg, b] = brickPixel(gx, gy);
         } else if (t === Tile.Steel) {
-          [r, gg, b] = polishedSteelPixel(gx, gy, lx, ly, tx, ty);
+          [r, gg, b] = this.steelPlate(gx, gy, tx, ty);
         } else if (t === Tile.Stone) {
           [r, gg, b] = this.slabPixel(gx, gy, tx, ty);
         } else if (this.waterPx[gy * PX + gx]) {
@@ -375,7 +375,7 @@ export class Terrain {
         }
 
         // стены приподняты: фаски по внешнему краю массива
-        if (t === Tile.Brick || t === Tile.Steel) {
+        if (t === Tile.Brick) {
           let f = 1;
           if (edgeT && ly < 3) f *= 1.3 - ly * 0.06;
           if (edgeL && lx < 2) f *= 1.14;
@@ -386,6 +386,16 @@ export class Terrain {
         }
         d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = 255;
       }
+  }
+
+  /** Стальная плита во весь блок 2×2 (как камень), если весь блок стальной; иначе — одна клетка. */
+  private steelPlate(gx: number, gy: number, tx: number, ty: number): RGB {
+    const bx0 = tx & ~1, by0 = ty & ~1;
+    const full = this.at(bx0, by0) === Tile.Steel && this.at(bx0 + 1, by0) === Tile.Steel &&
+      this.at(bx0, by0 + 1) === Tile.Steel && this.at(bx0 + 1, by0 + 1) === Tile.Steel;
+    const size = full ? TP * 2 : TP;
+    const ox = (full ? bx0 : tx) * TP, oy = (full ? by0 : ty) * TP;
+    return polishedSteelPixel(gx, gy, gx - ox, gy - oy, size, (full ? by0 : ty) * MAP_TILES + (full ? bx0 : tx));
   }
 
   /** Камень: бетонная плита с отколотыми краями (2×2 клетки, если весь блок — камень) и толстым торцом. */
@@ -565,28 +575,37 @@ function brickPixel(gx: number, gy: number): RGB {
   return [c[0] * f, c[1] * f, c[2] * f];
 }
 
-/** Полированная сталь: зеркальные полосы отражения, яркий диагональный блик, холодный оттенок. */
-function polishedSteelPixel(gx: number, gy: number, lx: number, ly: number, tx: number, ty: number): RGB {
-  const ph = hash(tx, ty, 21) * 6.28; // у каждой плиты своё «отражение»
-  const u = (lx + ly * 0.55) / TP;
-  // мягкие полосы окружения + резкий блик вдоль диагонали
-  let v = 150 + 62 * Math.sin(u * Math.PI * 1.6 + ph) + 26 * Math.sin(u * Math.PI * 4.2 + ph * 2);
-  const diag = Math.abs(lx - ly - (8 + hash(tx, ty, 22) * 14));
-  v += Math.max(0, 1 - diag / 2.2) * 120 + Math.max(0, 1 - diag / 7) * 35;
-  v += fbm(gx / 32, gy / 0.8, 2) * 7 + (hash(gx, gy, 23) - 0.5) * 4; // тонкая шлифовка
-  let c: RGB = [v * 0.95, v * 0.98, v * 1.05];
-  // шов и фаска плиты
-  if (lx < 1 || ly < 1 || lx > TP - 2 || ly > TP - 2) c = [36, 38, 44];
-  else if (lx < 2 || ly < 2) c = scale3(c, 1.35);
-  else if (lx > TP - 3 || ly > TP - 3) c = scale3(c, 0.55);
-  // полированные заклёпки
-  for (const [rx, ry] of [[5, 5], [26, 5], [5, 26], [26, 26]]) {
+/** Шлифованная сталь: вертикальные штрихи, мягкие горизонтальные полосы блеска, яркий блик.
+ *  Плита — во весь блок 2×2 клетки (как у камня), если весь блок стальной. */
+function polishedSteelPixel(gx: number, gy: number, lx0: number, ly0: number, size: number, plate: number): RGB {
+  const lx = lx0, ly = ly0;
+  // вертикальные штрихи шлифовки: тонкие тёмные и светлые царапины разной длины
+  const col = Math.floor(gx / 1.5);
+  const streak = (hash(col, 0, 31) - 0.5) * 26 + (hash(col, Math.floor(gy / 9), 32) - 0.5) * 18
+    + fbm(gx / 1.3, gy / 40, 2) * 14;
+  // горизонтальные мягкие полосы отражения + одна резкая яркая полоса блика
+  const ph = hash(plate, 1, 33) * 6.28;
+  const v0 = ly / size;
+  let v = 150 + 38 * Math.sin(v0 * Math.PI * 2.2 + ph) + 18 * Math.sin(v0 * Math.PI * 5.3 + ph * 1.7);
+  const flareY = 0.15 + hash(plate, 2, 34) * 0.7, flareW = 0.018 + hash(plate, 3, 35) * 0.02;
+  const fd = Math.abs(v0 - flareY - (lx / size - 0.5) * 0.06);
+  v += Math.max(0, 1 - fd / flareW) * 85 * (0.55 + 0.45 * Math.sin(lx / size * Math.PI));
+  v += streak;
+  let c: RGB = [v * 0.97, v * 0.985, v * 1.02];
+  // шов и фаска плиты, толстый торец снизу
+  const e = Math.min(lx, ly, size - 1 - lx, size - 1 - ly);
+  if (e < 1) return [28, 30, 34];
+  if (size - 1 - ly < 7) c = scale3(c, 0.42 + (size - 1 - ly) * 0.04);
+  else if (size - 1 - lx < 3) c = scale3(c, 0.66);
+  else if (ly < 3 || lx < 3) c = scale3(c, 1.25);
+  // небольшие заклёпки по углам
+  for (const [rx, ry] of [[6, 6], [size - 7, 6], [6, size - 13], [size - 7, size - 13]]) {
     const dx = lx - rx, dy = ly - ry, dd = Math.hypot(dx, dy);
-    if (dd < 2.2) {
-      const nz = Math.sqrt(1 - (dd / 2.2) ** 2);
-      const k = clamp((-dx - dy) / 2.2 * 0.5 + nz * 0.6);
-      const sp = Math.pow(k, 10) * 160;
-      c = [90 + k * 130 + sp, 94 + k * 132 + sp, 102 + k * 136 + sp];
+    if (dd < 2) {
+      const nz = Math.sqrt(1 - (dd / 2) ** 2);
+      const k = clamp((-dx - dy) / 2 * 0.5 + nz * 0.6);
+      const sp = Math.pow(k, 10) * 150;
+      c = [80 + k * 140 + sp, 84 + k * 142 + sp, 92 + k * 146 + sp];
     }
   }
   return c;
