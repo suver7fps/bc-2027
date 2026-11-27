@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tank Clash</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b0c0d;
+      --metal-1: #3a3f45;
+      --metal-2: #23272b;
+      --metal-3: #15181b;
+      --hi: #6b737c;
+      --lo: #08090a;
+      --red: #c8231b;
+      --red-hi: #ff4a33;
+      --amber: #ffb627;
+      --lcd: #9dff6a;
+      --text: #d9dde2;
+      --muted: #8b939c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; color: var(--text);
+      font: 14px/1.4 "Share Tech Mono", ui-monospace, Menlo, Consolas, monospace;
+      background:
+        repeating-linear-gradient(45deg, rgba(255,255,255,0.015) 0 2px, transparent 2px 6px),
+        radial-gradient(ellipse at center, #1c1f22 0%, var(--bg) 70%);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .hidden { display: none !important; }
+
+    /* Металлические панели со скосами */
+    .panel {
+      position: relative;
+      background: linear-gradient(180deg, var(--metal-1), var(--metal-2) 40%, var(--metal-3));
+      border: 2px solid; border-color: var(--hi) var(--lo) var(--lo) var(--hi);
+      box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(255,255,255,0.04), 0 10px 30px rgba(0,0,0,0.6);
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+    }
+    .panel::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background:
+        radial-gradient(circle at 6px 6px, #7d858e 1.5px, transparent 2px),
+        radial-gradient(circle at calc(100% - 6px) 6px, #7d858e 1.5px, transparent 2px),
+        radial-gradient(circle at 6px calc(100% - 6px), #7d858e 1.5px, transparent 2px),
+        radial-gradient(circle at calc(100% - 6px) calc(100% - 6px), #7d858e 1.5px, transparent 2px);
+    }
+    .title {
+      font-family: "Russo One", sans-serif; text-transform: uppercase; letter-spacing: 1.5px;
+      color: var(--amber); font-size: 12px; margin: 0 0 8px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .title::after { content: ""; flex: 1; height: 2px; background: linear-gradient(90deg, var(--red), transparent); }
+
+    button {
+      font-family: "Russo One", sans-serif; text-transform: uppercase; letter-spacing: 1px;
+      padding: 10px 14px; cursor: pointer; color: #fff; font-size: 13px;
+      background: linear-gradient(180deg, #e0392b, #a3170f 55%, #7a0f09);
+      border: 2px solid; border-color: #ff7a62 #3d0603 #3d0603 #ff7a62;
+      text-shadow: 0 1px 0 #000;
+    }
+    button:hover { filter: brightness(1.15); }
+    button:active { border-color: #3d0603 #ff7a62 #ff7a62 #3d0603; }
+    button.secondary {
+      background: linear-gradient(180deg, #5b636b, #383e44 55%, #262a2e);
+      border-color: #8a939c #111 #111 #8a939c;
+    }
+    input {
+      width: 100%; padding: 9px 10px; font: inherit; font-size: 15px;
+      color: var(--lcd); background: #050806;
+      border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo);
+      text-shadow: 0 0 6px rgba(157,255,106,0.5);
+    }
+    input::placeholder { color: #3d5a32; text-shadow: none; }
+    input:focus { outline: 1px solid var(--amber); }
+
+    /* ---------- Лобби ---------- */
+    #lobby { width: min(380px, calc(100vw - 32px)); padding: 26px 26px 22px; }
+    .logo { text-align: center; margin-bottom: 20px; }
+    .logo .star { color: var(--red-hi); font-size: 30px; line-height: 1; text-shadow: 0 0 12px rgba(255,74,51,0.6); }
+    .logo h1 {
+      margin: 4px 0 0; font-family: "Russo One", sans-serif; font-size: 34px; letter-spacing: 4px;
+      background: linear-gradient(180deg, #fff 0%, #ffd27a 45%, #c97a10 55%, #ffb627 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      filter: drop-shadow(0 2px 0 #000);
+    }
+    .logo .sub { color: var(--muted); font-size: 12px; letter-spacing: 3px; text-transform: uppercase; }
+    label { display: block; color: var(--muted); font-size: 12px; margin: 12px 0 4px; text-transform: uppercase; letter-spacing: 1px; }
+    .row { display: flex; gap: 8px; }
+    .row input { flex: 1; text-transform: uppercase; letter-spacing: 4px; }
+    #create { width: 100%; margin-top: 16px; }
+    .or { text-align: center; color: var(--muted); margin: 16px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 2px; }
+    #error { color: var(--red-hi); min-height: 1.4em; margin-top: 12px; font-size: 13px; }
+
+    /* ---------- Игра ---------- */
+    #game { display: flex; gap: 14px; align-items: flex-start; padding: 16px; max-width: 100vw; }
+    #viewport { padding: 8px; }
+    canvas#canvas {
+      display: block; background: #000; image-rendering: auto;
+      width: min(calc(100vh - 50px), calc(100vw - 300px)); aspect-ratio: 1; height: auto;
+    }
+    #side { width: 250px; display: flex; flex-direction: column; gap: 10px; }
+    #side .panel { padding: 12px 14px 14px; }
+    .stat { display: flex; justify-content: space-between; padding: 2px 0; color: var(--muted); }
+    .stat b { color: var(--lcd); font-weight: normal; text-shadow: 0 0 6px rgba(157,255,106,0.4); }
+    .fx { color: #8fd0ff; margin-top: 4px; }
+    .score small { display: block; color: var(--muted); font-size: 11px; }
+    .score .lv { color: var(--amber); letter-spacing: 1px; }
+    .bonus { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+    .bonus img { width: 26px; height: 26px; flex: none; }
+    #side { max-height: calc(100vh - 32px); overflow-y: auto; }
+    #roomCode {
+      font-size: 32px; letter-spacing: 8px; color: var(--lcd); text-align: center;
+      background: #050806; padding: 4px 0; margin-bottom: 8px;
+      border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo);
+      text-shadow: 0 0 8px rgba(157,255,106,0.6);
+    }
+    #copy { width: 100%; font-size: 11px; padding: 8px; }
+    .score {
+      display: flex; align-items: center; gap: 8px; padding: 5px 6px; margin-top: 4px;
+      background: rgba(0,0,0,0.35); border-left: 3px solid transparent;
+    }
+    .score .chip { width: 10px; height: 10px; box-shadow: 0 0 0 1px #000; flex: none; }
+    .score .pname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .score b { color: var(--amber); font-weight: normal; font-size: 16px; text-shadow: 0 0 6px rgba(255,182,39,0.5); }
+    .score.dead { opacity: 0.45; }
+    .help { color: var(--muted); font-size: 12px; }
+    .help kbd {
+      display: inline-block; padding: 0 5px; margin: 1px 0; color: var(--text);
+      background: #2b3035; border: 1px solid; border-color: #5c646c #0d0f11 #0d0f11 #5c646c; font: inherit; font-size: 11px;
+    }
+
+    @media (max-width: 760px) {
+      #game { flex-direction: column; align-items: center; }
+      canvas#canvas { width: calc(100vw - 48px); }
+      #side { width: calc(100vw - 32px); }
+    }
+  </style>
+</head>
+<body>
+  <div id="lobby" class="panel">
+    <div class="logo">
+      <div class="star">★</div>
+      <h1>TANK CLASH</h1>
+      <div class="sub">Командный центр</div>
+    </div>
+    <label for="name">Позывной</label>
+    <input id="name" maxlength="12" placeholder="КОМАНДИР" />
+    <button id="create">Развернуть новую базу</button>
+    <p class="or">— или —</p>
+    <label for="code">Код операции</label>
+    <div class="row">
+      <input id="code" maxlength="4" placeholder="XXXX" />
+      <button id="join" class="secondary">В бой</button>
+    </div>
+    <div id="error"></div>
+  </div>
+
+  <div id="game" class="hidden">
+    <div id="viewport" class="panel"><canvas id="canvas"></canvas></div>
+    <div id="side">
+      <div class="panel">
+        <div class="title">Код операции</div>
+        <div id="roomCode">----</div>
+        <button id="copy" class="secondary">Скопировать ссылку</button>
+        <button id="pause" style="width: 100%; margin-top: 8px">⏸ Пауза (P)</button>
+      </div>
+      <div class="panel">
+        <div class="title">Обстановка</div>
+        <div id="status"></div>
+      </div>
+      <div class="panel">
+        <div class="title">Экипажи</div>
+        <div id="scores"></div>
+      </div>
+      <div class="panel help">
+        <div class="title">Бонусы</div>
+        <div id="legend"></div>
+      </div>
+      <div class="panel help">
+        <div class="title">Управление</div>
+        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / стрелки — движение<br />
+        <kbd>Пробел</kbd> / <kbd>J</kbd> — огонь<br />
+        <kbd>Shift</kbd> — вызвать вражеский танк<br />
+        <kbd>Пробел</kbd> после поражения — новый матч<br />
+        <kbd>P</kbd> / <kbd>Esc</kbd> — пауза<br />
+        Защищайте орла. Кирпич разрушается, камень — только после двух звёзд, сталь — никогда.
+        Танки с мигающей красной окраской несут бонус.
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="bundle.js"></script>
+</body>
+</html>

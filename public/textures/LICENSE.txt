@@ -1,0 +1,8 @@
+Текстуры: Poly Haven (https://polyhaven.com), лицензия CC0 1.0 (общественное достояние).
+grass.jpg    — aerial_grass_rock
+dirt.jpg     — dry_ground_01
+brick.jpg    — red_brick_03
+metal.jpg    — metal_plate
+leaves.jpg   — forest_leaves_04
+concrete.jpg — concrete_floor_02
+eagle.png    — орёл в каменной рамке, вырезан из референс-картинки пользователя

@@ -1,0 +1,9 @@
+node_modules/
+# собирается при запуске (npm run build)
+public/bundle.js
+public/bundle.js.map
+public/showcase.js
+# локальные записи стенда и настройки
+showcase/*.gif
+.claude/
+.DS_Store

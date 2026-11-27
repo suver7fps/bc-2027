@@ -1,0 +1,12 @@
+# Render Blueprint: один веб-сервис Node.js (HTTP + WebSocket на одном порту).
+services:
+  - type: web
+    name: tank-clash
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npx tsx server/index.ts
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 20
