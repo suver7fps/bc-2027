@@ -13,6 +13,7 @@ export enum T {
 
 export const BLOCKS = 20; // 20×20 блоков = 40×40 клеток
 export const DENSITY = 6; // во сколько раз больше препятствий, чем в базовой карте
+export const MIN_PATHS = 3; // минимум непересекающихся проходов от врагов к базе
 export const HARD = 2.5; // дополнительный множитель для непреодолимых препятствий (сталь и вода)
 
 function mulberry32(seed: number) {
@@ -38,7 +39,7 @@ export function generateBlocks(seed: number): number[] {
   for (let density = DENSITY; density >= 1; density -= 0.5)
     for (let attempt = 0; attempt < 80; attempt++) {
       const blocks = tryGenerate(seed + attempt * 7919, density);
-      if (connected(blocks)) return blocks;
+      if (connected(blocks) && pathsToBase(blocks, MIN_PATHS) >= MIN_PATHS) return blocks;
     }
   return new Array(BLOCKS * BLOCKS).fill(T.Empty);
 }
@@ -156,4 +157,62 @@ function connected(blocks: number[]): boolean {
   }
   const must = [[9, 0], [19, 0], [7, 19], [12, 19], [4, 19], [15, 19], [9, 16], [10, 16]];
   return must.every(([x, y]) => seen[y * N + x]);
+}
+
+/**
+ * Сколько непересекающихся путей ведёт от зон появления врагов к подступам базы
+ * (считаем не больше limit). Пути не делят ни одной клетки, поэтому один перекрытый
+ * проход не отрезает остальные. Кирпич и мох проходимы, сталь, камень и вода — нет.
+ * Это максимальный поток в графе, где у каждой клетки пропускная способность 1.
+ */
+export function pathsToBase(blocks: number[], limit: number): number {
+  const N = BLOCKS, NN = N * N, BIG = 1 << 20;
+  const passable = (i: number) => blocks[i] !== T.Steel && blocks[i] !== T.Stone && blocks[i] !== T.Water;
+  const isSource = (x: number, y: number) => y <= 1 && reserved(x, y); // зоны появления врагов
+  const isSink = (x: number, y: number) => y >= 16 && reserved(x, y) && x >= 8 && x <= 11; // подступы к базе
+  // вершины: вход клетки i, выход клетки i + NN, исток 2NN, сток 2NN + 1
+  const S = 2 * NN, Tn = 2 * NN + 1;
+  const head = new Int32Array(2 * NN + 2).fill(-1);
+  const to: number[] = [], cap: number[] = [], next: number[] = [];
+  const edge = (a: number, b: number, c: number) => {
+    to.push(b); cap.push(c); next.push(head[a]); head[a] = to.length - 1;
+    to.push(a); cap.push(0); next.push(head[b]); head[b] = to.length - 1;
+  };
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const i = y * N + x;
+      if (!passable(i)) continue;
+      const special = isSource(x, y) || isSink(x, y);
+      edge(i, i + NN, special ? BIG : 1);
+      if (isSource(x, y)) edge(S, i, BIG);
+      if (isSink(x, y)) edge(i + NN, Tn, BIG);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        const n = ny * N + nx;
+        if (passable(n)) edge(i + NN, n, BIG);
+      }
+    }
+  let flow = 0;
+  const prevEdge = new Int32Array(2 * NN + 2);
+  while (flow < limit) {
+    prevEdge.fill(-1);
+    const queue = [S];
+    let found = false;
+    for (let q = 0; q < queue.length && !found; q++) {
+      const u = queue[q];
+      for (let e = head[u]; e !== -1; e = next[e]) {
+        const v = to[e];
+        if (cap[e] > 0 && prevEdge[v] === -1 && v !== S) {
+          prevEdge[v] = e;
+          if (v === Tn) { found = true; break; }
+          queue.push(v);
+        }
+      }
+    }
+    if (!found) break;
+    for (let v = Tn; v !== S; v = to[prevEdge[v] ^ 1]) { cap[prevEdge[v]] -= 1; cap[prevEdge[v] ^ 1] += 1; }
+    flow++;
+  }
+  return flow;
 }
